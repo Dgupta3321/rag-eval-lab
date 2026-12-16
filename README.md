@@ -13,7 +13,7 @@ Leaderboards often report one number. In my MSc dissertation (University of Glas
 | Phase | What | Status |
 |---|---|---|
 | 1 | Retrieval baselines: BM25, dense (BGE), hybrid (RRF), with significance tests | ✅ Done |
-| 2 | LangChain agent with a search tool (Qwen 2.5 7B via Ollama) that labels claims SUPPORTED / REFUTED | ⏳ |
+| 2 | LangChain agent with a search tool (Qwen 2.5 7B via Ollama) that labels claims SUPPORTED / REFUTED / NOT ENOUGH INFO | 🟡 First results (20 claims) |
 | 3 | Answer accuracy vs gold labels + LLM faithfulness judge validated against my own labels (Cohen's κ) | ⏳ |
 | 4 | Near-miss stress test: do judges catch answers with one false detail? | ⏳ |
 | 5 | Streamlit demo + Docker | ⏳ |
@@ -51,3 +51,30 @@ python src/eval_retrieval.py
 Built with AI assistance for code scaffolding; experimental design, runs and analysis are my own.
 
 Dhruv Gupta · MSc Data Science, University of Glasgow · [LinkedIn](https://www.linkedin.com/in/dhruv-gupta-ds)
+
+## Phase 2 (first results): fact-checking agent on 20 SciFact claims
+
+A LangGraph ReAct agent (Qwen 2.5 7B, temperature 0, local via Ollama) with one tool: BGE search returning 5 abstracts per call (up to 3 calls). k was chosen from data: BGE Recall@5 = 0.82, Recall@10 = 0.87, so ~8% of evidence is never retrievable even at k = 20.
+
+| Metric (20 random dev claims, seed 42) | Value |
+|---|---|
+| Accuracy (always-SUPPORTED baseline: 0.40) | 0.55 |
+| Macro-F1 | 0.51 |
+| Recall: SUPPORTED / REFUTED / NOT ENOUGH INFO | 0.88 / 0.33 / 0.33 |
+| Gold evidence retrieved / cited | 14/14 / 12/14 |
+| Parse errors | 1 |
+| Mean searches · seconds per claim | 2.1 · 25 s |
+
+**What the errors show** (all 9 read by hand):
+- **Retrieval is not the bottleneck:** the agent retrieved the gold evidence for every claim that had it; errors come from reading it.
+- **Yes-bias:** SUPPORTED recall 0.88 vs 0.33 for the other labels.
+- **Absence of evidence treated as refutation** (2 claims) and **missed contradictions** (2).
+- **One false detail missed:** e.g. claim 57 matches most of the abstract but states the opposite outcome ("delaying" degeneration); the agent labelled it SUPPORTED. This mirrors my dissertation finding that LLM judges accept answers carrying one false detail.
+- **Over-claiming** from on-topic but non-decisive abstracts (2) and **1 format failure**.
+
+Caveat: 20 claims gives roughly ±0.2 uncertainty on accuracy; a full 300-claim run is next.
+
+```bash
+caffeinate -i python src/run_agent.py --n 20
+python src/score_agent.py
+```
