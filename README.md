@@ -78,3 +78,29 @@ Caveat: 20 claims gives roughly ±0.2 uncertainty on accuracy; a full 300-claim 
 caffeinate -i python src/run_agent.py --n 20
 python src/score_agent.py
 ```
+
+## Phase 2b: full SciFact dev set (300 claims)
+
+| Metric | Value |
+|---|---|
+| Accuracy | 0.567 (always-majority baseline: 0.413) |
+| Macro-F1 (3 labels) | 0.569 |
+| Parse errors (invalid JSON) | 33 / 300 (11%) |
+| Accuracy on parsed answers only | 0.637 (170 / 267) |
+| Gold evidence retrieved by the agent | 177 / 188 (94%) |
+| Gold evidence cited by the agent | 147 / 188 (78%) |
+| Right label but wrong evidence | 12 / 188 (6%) |
+| Mean searches / seconds per claim | 2.31 / 31.4 |
+
+| Label | Precision | Recall | F1 |
+|---|---|---|---|
+| SUPPORTED | 0.61 | 0.77 | 0.68 |
+| REFUTED | 0.55 | 0.44 | 0.49 |
+| NOT ENOUGH INFO | 0.78 | 0.41 | 0.54 |
+
+**Findings**
+- Retrieval is not the bottleneck: the agent retrieves the gold abstract for 94% of claims.
+- Errors come from reasoning and output format: the agent over-claims (NOT ENOUGH INFO recall 0.41 despite precision 0.78) and misses most refutations.
+- 11% of answers were not valid JSON; fixing the output format is the first improvement to test.
+
+Full output: `results/agent_dev_all.txt`.
