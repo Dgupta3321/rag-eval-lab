@@ -22,9 +22,17 @@ SYSTEM = (
 )
 
 
+MAX_SEARCHES = 3
+_calls = {"n": 0}  # searches made for the current claim
+
+
 @tool
 def search_abstracts(query: str) -> str:
     """Search ~5,000 scientific abstracts. Returns the 5 most relevant, each with doc_id, title and text."""
+    _calls["n"] += 1
+    if _calls["n"] > MAX_SEARCHES:
+        return ("Search limit reached (3 searches). Do not search again. "
+                "Give your final answer now as the JSON object.")
     results = search(query, k=5)
     return "\n\n".join(f"[doc_id: {r['doc_id']}] {r['title']}\n{r['text']}" for r in results)
 
@@ -35,8 +43,9 @@ agent = create_react_agent(llm, [search_abstracts], prompt=SYSTEM)
 
 def check_claim(claim: str) -> dict:
     """Run the agent on one claim and return its label, cited evidence and search trace."""
+    _calls["n"] = 0
     state = agent.invoke({"messages": [("user", f"Claim: {claim}")]},
-                         config={"recursion_limit": 10})
+                         config={"recursion_limit": 14})
     messages = state["messages"]
     tool_msgs = [m for m in messages if isinstance(m, ToolMessage)]
     retrieved = re.findall(r"\[doc_id: (\w+)\]", " ".join(m.content for m in tool_msgs))
@@ -51,7 +60,8 @@ def check_claim(claim: str) -> dict:
     return {"label": label,
             "evidence_doc_ids": [str(d) for d in out.get("evidence_doc_ids", [])],
             "reason": out.get("reason", ""),
-            "n_searches": len(tool_msgs),
+            "n_searches": sum("Search limit reached" not in m.content for m in tool_msgs),
+            "n_tool_calls": len(tool_msgs),
             "retrieved_doc_ids": sorted(set(retrieved)),
             "raw_final": final}
 
