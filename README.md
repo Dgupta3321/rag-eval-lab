@@ -85,7 +85,7 @@ python src/score_agent.py
 |---|---|
 | Accuracy | 0.567 (always-majority baseline: 0.413) |
 | Macro-F1 (3 labels) | 0.569 |
-| Parse errors (invalid JSON) | 33 / 300 (11%) |
+| Parse errors (no final answer; see v2) | 33 / 300 (11%) |
 | Accuracy on parsed answers only | 0.637 (170 / 267) |
 | Gold evidence retrieved by the agent | 177 / 188 (94%) |
 | Gold evidence cited by the agent | 147 / 188 (78%) |
@@ -101,6 +101,33 @@ python src/score_agent.py
 **Findings**
 - Retrieval is not the bottleneck: the agent retrieves the gold abstract for 94% of claims.
 - Errors come from reasoning and output format: the agent over-claims (NOT ENOUGH INFO recall 0.41 despite precision 0.78) and misses most refutations.
-- 11% of answers were not valid JSON; fixing the output format is the first improvement to test.
+- 11% of answers were lost: first assumed to be invalid JSON, but the real cause is explained in Phase 2c below.
 
 Full output: `results/agent_dev_all.txt`.
+
+## Phase 2c: the "invalid JSON" was really a search-budget failure
+
+Looking at the 33 failed answers showed that 32 were not malformed JSON at all: they were LangGraph's
+"Sorry, need more steps" message. The prompt allowed at most 3 searches, but the agent made 4 or more
+on 41 of 300 claims and ran out of steps before answering.
+
+**Fix (v2):** enforce the limit in code. The search tool refuses after 3 calls and tells the agent to
+answer; `recursion_limit` raised from 10 to 14. Prompt, model and retrieval unchanged (v1 is tagged `v1-agent`).
+Checked first on 20 training claims (0 step-limit failures), then run once on dev.
+
+| Metric (300 dev claims) | v1 | v2 |
+|---|---|---|
+| Accuracy | 0.567 | **0.630** |
+| Macro-F1 | 0.569 | **0.606** |
+| Step-limit failures | 32 | **1** |
+| Parse errors | 33 | **3** |
+| F1 SUPPORTED / REFUTED / NOT ENOUGH INFO | 0.68 / 0.49 / 0.54 | 0.72 / 0.56 / 0.53 |
+| Claims with more than 3 real searches | 41 | **0** |
+
+Paired comparison on the same claims: 267 identical outcomes (temperature 0), 19 claims right only in v2,
+0 right only in v1; exact McNemar test p < 0.001. The model still *tried* to exceed the limit on 41 claims,
+so the prompt alone never controlled it. **Prompts are requests; code is a guarantee.**
+
+Next weakness: NOT ENOUGH INFO (F1 0.53), the agent still over-claims.
+
+Reproduce: `python src/compare_runs.py results/agent_dev_all.jsonl results/agent_dev_v2.jsonl`
